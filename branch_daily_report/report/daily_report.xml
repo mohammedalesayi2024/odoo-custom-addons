@@ -1,0 +1,154 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="action_report_pdf" model="ir.actions.report">
+        <field name="name">تقرير نهاية اليوم</field>
+        <field name="model">branch.daily.report</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">branch_daily_report.report_document</field>
+        <field name="print_report_name">object.display_name</field>
+    </record>
+    <record id="action_report_html" model="ir.actions.report">
+        <field name="name">معاينة تقرير نهاية اليوم</field>
+        <field name="model">branch.daily.report</field>
+        <field name="report_type">qweb-html</field>
+        <field name="report_name">branch_daily_report.report_document</field>
+    </record>
+
+    <template id="voucher_table">
+        <h5 class="mt-3" t-out="title"/>
+        <p t-if="not section['rows']" class="text-muted">لا يوجد</p>
+        <table t-else="" class="table table-sm table-bordered">
+            <thead><tr><th>الرقم</th><th>الطرف</th><th>البيان</th><th>الصندوق/البنك</th><th class="num">المبلغ</th></tr></thead>
+            <tbody>
+                <tr t-foreach="section['rows']" t-as="row">
+                    <td><span class="ltr" t-out="row['name']"/></td><td t-out="row['partner']"/><td t-out="row['memo']"/>
+                    <td t-out="row['journal']"/><td class="num" t-out="row['amount']" t-options="money"/>
+                </tr>
+                <tr class="fw-bold"><td colspan="4">الإجمالي</td><td class="num" t-out="section['total']" t-options="money"/></tr>
+            </tbody>
+        </table>
+    </template>
+
+    <template id="report_document">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="doc">
+                <t t-set="company" t-value="doc.company_id.sudo()"/>
+                <t t-set="d" t-value="report_data[doc.id]"/>
+                <t t-set="money" t-value="{'widget': 'monetary', 'display_currency': d['currency']}"/>
+                <t t-call="web.external_layout">
+                    <div class="page branch_daily" dir="rtl">
+                        <style>
+                            .branch_daily { text-align: right; font-size: 12px; }
+                            .branch_daily table.table-bordered th, .branch_daily table.table-bordered td { text-align: right !important; padding: 3px 6px !important; }
+                            .branch_daily table.table-bordered .num { text-align: left !important; white-space: nowrap; }
+                            .branch_daily thead th { background-color: #eeeeee; font-weight: bold; }
+                            .branch_daily tr { page-break-inside: avoid; }
+                            .branch_daily .ltr { direction: ltr; unicode-bidi: embed; display: inline-block; }
+                        </style>
+                        <h3>تقرير نهاية اليوم</h3>
+                        <p>
+                            الفرع: <strong t-out="company.name"/> |
+                            التاريخ: <strong><span class="ltr" t-out="doc.date.strftime('%Y-%m-%d')"/></strong> |
+                            طبعه: <strong t-out="doc.env.user.name"/> |
+                            وقت الطباعة: <span class="ltr" t-out="d['printed_at']"/>
+                            <t t-if="doc.only_mine"><br/><strong>النطاق: عمليات هذا الموظف فقط</strong></t>
+                            <t t-if="d['journals']"><br/>الدفاتر المشمولة: <t t-out="d['journals']"/></t>
+                            <t t-if="d['configs']"><br/>نقاط البيع المشمولة: <t t-out="d['configs']"/></t>
+                        </p>
+
+                        <div t-if="d['pending']" class="border border-dark p-2 mb-3">
+                            <strong>تنبيه: حركات بتاريخ اليوم غير محسوبة في التقرير:</strong><br/>
+                            <t t-foreach="d['pending']" t-as="item"><t t-if="not item_first">، </t><t t-out="item[0]"/> (<t t-out="item[1]"/>)</t>
+                        </div>
+
+                        <table class="table table-sm table-bordered">
+                            <thead><tr><th>الملخص</th><th class="num">الإجمالي</th></tr></thead>
+                            <tbody>
+                                <tr><td>مبيعات نقاط البيع (بدون الضريبة)</td><td class="num" t-out="d['sales']['total']" t-options="money"/></tr>
+                                <tr><td>القبض (دفعات العملاء)</td><td class="num" t-out="d['receipts']['total']" t-options="money"/></tr>
+                                <tr><td>الصرف (دفعات الموردين)</td><td class="num" t-out="d['payments']['total']" t-options="money"/></tr>
+                                <tr><td>النفقات (شاملة الضريبة)</td><td class="num" t-out="d['expenses']['total']" t-options="money"/></tr>
+                                <tr><td>المشتريات (شاملة الضريبة)</td><td class="num" t-out="d['purchases']['total']" t-options="money"/></tr>
+                                <tr><td>القيود المتنوعة</td><td class="num" t-out="d['entries']['total']" t-options="money"/></tr>
+                            </tbody>
+                        </table>
+                        <p t-if="d['payments']['expense_total'] or d['entries']['expense_total']">
+                            <strong>لا تُجمع البنود معًا:</strong> بعض النفقات مسجلة بسند أو قيد فتظهر في القسمين.
+                            <t t-if="d['payments']['expense_total']">سندات صرف تخص نفقات: <span t-out="d['payments']['expense_total']" t-options="money"/>.</t>
+                            <t t-if="d['entries']['expense_total']"> قيود تخص نفقات: <span t-out="d['entries']['expense_total']" t-options="money"/>.</t>
+                        </p>
+
+                        <h5 class="mt-3">المبيعات (نقاط البيع)</h5>
+                        <p t-if="not d['sales']['rows']" class="text-muted">لا يوجد</p>
+                        <table t-else="" class="table table-sm table-bordered">
+                            <thead><tr><th>حساب الدخل</th><th class="num">المبلغ بدون الضريبة</th></tr></thead>
+                            <tbody>
+                                <tr t-foreach="d['sales']['rows']" t-as="row"><td t-out="row['account']"/><td class="num" t-out="row['amount']" t-options="money"/></tr>
+                                <tr class="fw-bold"><td>الإجمالي</td><td class="num" t-out="d['sales']['total']" t-options="money"/></tr>
+                            </tbody>
+                        </table>
+
+                        <t t-call="branch_daily_report.voucher_table"><t t-set="title">القبض (دفعات العملاء)</t><t t-set="section" t-value="d['receipts']"/></t>
+                        <t t-call="branch_daily_report.voucher_table"><t t-set="title">الصرف (دفعات الموردين)</t><t t-set="section" t-value="d['payments']"/></t>
+
+                        <h5 class="mt-3">النفقات</h5>
+                        <p t-if="not d['expenses']['rows']" class="text-muted">لا يوجد</p>
+                        <table t-else="" class="table table-sm table-bordered">
+                            <thead><tr><th>الرقم</th><th>المصدر</th><th>البيان</th><th>الموظف/الطرف</th><th>الحساب</th><th class="num">المبلغ</th></tr></thead>
+                            <tbody>
+                                <tr t-foreach="d['expenses']['rows']" t-as="row">
+                                    <td><span class="ltr" t-out="row['name']"/></td><td t-out="row['source']"/><td t-out="row['label']"/><td t-out="row['person']"/>
+                                    <td t-out="row['account']"/><td class="num" t-out="row['amount']" t-options="money"/>
+                                </tr>
+                                <tr><td colspan="5">المجموع قبل الضريبة</td><td class="num" t-out="d['expenses']['net']" t-options="money"/></tr>
+                                <tr><td colspan="5">الضريبة</td><td class="num" t-out="d['expenses']['tax']" t-options="money"/></tr>
+                                <tr class="fw-bold"><td colspan="5">الإجمالي</td><td class="num" t-out="d['expenses']['total']" t-options="money"/></tr>
+                            </tbody>
+                        </table>
+
+                        <h5 class="mt-3">المشتريات (فواتير الموردين المرحّلة)</h5>
+                        <p t-if="not d['purchases']['rows']" class="text-muted">لا يوجد</p>
+                        <table t-else="" class="table table-sm table-bordered">
+                            <thead><tr><th>الرقم</th><th>المورد</th><th>المرجع</th><th class="num">قبل الضريبة</th><th class="num">الضريبة</th><th class="num">الإجمالي</th></tr></thead>
+                            <tbody>
+                                <tr t-foreach="d['purchases']['rows']" t-as="row">
+                                    <td><span class="ltr" t-out="row['name']"/></td><td t-out="row['partner']"/><td><span class="ltr" t-out="row['ref']"/></td>
+                                    <td class="num" t-out="row['net']" t-options="money"/>
+                                    <td class="num" t-out="row['tax']" t-options="money"/>
+                                    <td class="num" t-out="row['total']" t-options="money"/>
+                                </tr>
+                                <tr class="fw-bold"><td colspan="3">الإجمالي</td>
+                                    <td class="num" t-out="d['purchases']['net']" t-options="money"/>
+                                    <td class="num" t-out="d['purchases']['tax']" t-options="money"/>
+                                    <td class="num" t-out="d['purchases']['total']" t-options="money"/></tr>
+                            </tbody>
+                        </table>
+
+                        <h5 class="mt-3">القيود المتنوعة</h5>
+                        <p t-if="not d['entries']['entries']" class="text-muted">لا يوجد</p>
+                        <table t-else="" class="table table-sm table-bordered">
+                            <thead><tr><th>الحساب</th><th>البيان</th><th>الطرف</th><th class="num">مدين</th><th class="num">دائن</th></tr></thead>
+                            <tbody>
+                                <t t-foreach="d['entries']['entries']" t-as="entry">
+                                    <tr class="fw-bold"><td colspan="5"><span class="ltr" t-out="entry['name']"/> - <t t-out="entry['journal']"/><t t-if="entry['ref']"> - <t t-out="entry['ref']"/></t></td></tr>
+                                    <tr t-foreach="entry['lines']" t-as="line">
+                                        <td t-out="line['account']"/><td t-out="line['label']"/><td t-out="line['partner']"/>
+                                        <td class="num"><span t-if="line['debit']" t-out="line['debit']" t-options="money"/></td>
+                                        <td class="num"><span t-if="line['credit']" t-out="line['credit']" t-options="money"/></td>
+                                    </tr>
+                                </t>
+                                <tr class="fw-bold"><td colspan="3">الإجمالي</td>
+                                    <td class="num" t-out="d['entries']['total']" t-options="money"/>
+                                    <td class="num" t-out="d['entries']['total']" t-options="money"/></tr>
+                            </tbody>
+                        </table>
+
+                        <table class="table table-borderless mt-4" style="page-break-inside: avoid;"><tr>
+                            <td>توقيع الموظف: ....................</td><td>توقيع مدير الفرع: ....................</td>
+                        </tr></table>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+</odoo>

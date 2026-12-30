@@ -1,0 +1,2 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_branch_daily_report,branch.daily.report,model_branch_daily_report,group_daily_report,1,1,1,1
